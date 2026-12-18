@@ -11,7 +11,7 @@ duration-str = "0.17.0"
 env_logger = "0.11.8"
 log = "0.4.27"
 minijinja = "2.16.0"
-nix = {version="0.30.1", features= ["process", "user", "socket"]}
+nix = {version="0.32", features= ["process", "user", "socket"]}
 pam = "0.8"
 rand = "0.9.1"
 russh = {version="0.63.0-beta.1", features=["async-trait"]}
