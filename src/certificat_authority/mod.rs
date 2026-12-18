@@ -11,7 +11,8 @@ use anyhow::Result;
 use arbitrary::{Arbitrary, Unstructured};
 use log::{debug, error, info};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use ssh_key::rand_core::{OsRng, RngCore};
+use rand::rand_core::{Rng, UnwrapErr};
+use rand::rngs::SysRng;
 use ssh_key::{
     PublicKey,
     certificate::{Builder as CertBuilder, CertType, Certificate},
@@ -101,8 +102,8 @@ impl CertificateAuthority {
             .as_secs()
             + (user_defaults.validity_in_days as u64 * 86400_u64);
         let mut cert_builder =
-            CertBuilder::new_with_random_nonce(&mut OsRng, public_key, valid_after, valid_before)?;
-        cert_builder.serial(OsRng.next_u64())?;
+            CertBuilder::new_with_random_nonce(&mut UnwrapErr(SysRng), public_key, valid_after, valid_before)?;
+        cert_builder.serial(UnwrapErr(SysRng).next_u64())?;
         cert_builder.key_id(&format!("user-{}-{}", user, valid_after))?;
         cert_builder.cert_type(CertType::User)?;
         for principal in user_defaults.principals {
@@ -110,7 +111,7 @@ impl CertificateAuthority {
             let _ = cert_builder.valid_principal(principal); // Unix username or hostname
         }
 
-        cert_builder.comment(public_key.comment())?; // Comment (typically an email address)
+        cert_builder.comment(public_key.comment().clone())?; // Comment (typically an email address)
         for extension in user_defaults.extensions {
             cert_builder.extension(extension, "")?;
         }
@@ -182,8 +183,8 @@ impl CertificateAuthority {
             .as_secs()
             + (host_config.validity_in_days as u64 * 86400_u64);
         let mut cert_builder =
-            CertBuilder::new_with_random_nonce(&mut OsRng, public_key, valid_after, valid_before)?;
-        cert_builder.serial(OsRng.next_u64())?;
+            CertBuilder::new_with_random_nonce(&mut UnwrapErr(SysRng), public_key, valid_after, valid_before)?;
+        cert_builder.serial(UnwrapErr(SysRng).next_u64())?;
         cert_builder.key_id(&format!("host-{}-{}", host_name, valid_after))?;
         cert_builder.cert_type(CertType::Host)?;
         for principal in host_config.hostnames {
@@ -191,7 +192,7 @@ impl CertificateAuthority {
             let _ = cert_builder.valid_principal(principal); // Unix username or hostname
         }
 
-        cert_builder.comment(public_key.comment())?; // Comment (typically an email address)
+        cert_builder.comment(public_key.comment().clone())?; // Comment (typically an email address)
         for extension in host_config.extensions {
             cert_builder.extension(extension, "")?;
         }
@@ -310,7 +311,7 @@ mod test {
         env_logger::init();
 
         // Generate the certificate authority's private key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let mut ca_key_file = NamedTempFile::new().unwrap();
         ca_key_file.write_all(ca_key_openssh.as_bytes()).unwrap();
@@ -320,7 +321,7 @@ mod test {
         // Generate a "subject" key to be signed by the certificate authority.
         // Normally a user or host would do this locally and give the certificate
         // authority the public key.
-        let subject_private_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let subject_private_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let subject_public_key = subject_private_key.public_key();
 
         let ca_config = config::Ca {
@@ -351,7 +352,7 @@ mod test {
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -378,7 +379,7 @@ extensions = ["permit-pty", "permit-port-forwarding"]
         };
 
         let authority = CertificateAuthority::new(&ca_config).unwrap();
-        let subject_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let subject_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let subject_public_key = subject_key.public_key();
 
         let cert = authority
@@ -422,7 +423,7 @@ extensions = ["permit-pty", "permit-port-forwarding"]
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -449,7 +450,7 @@ extensions = []
         };
 
         let authority = CertificateAuthority::new(&ca_config).unwrap();
-        let subject_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let subject_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let subject_public_key = subject_key.public_key();
 
         let before_signing = std::time::SystemTime::now()
@@ -485,7 +486,7 @@ extensions = []
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -495,7 +496,7 @@ extensions = []
         std::fs::create_dir(&host_inventory).unwrap();
 
         // Create a host config with a known key
-        let host_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let host_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let host_public_key_str = host_key.public_key().to_openssh().unwrap();
 
         let host_config = format!(
@@ -536,7 +537,7 @@ extensions = []
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -555,7 +556,7 @@ extensions = []
         let authority = CertificateAuthority::new(&ca_config).unwrap();
 
         // Search for a key that doesn't exist
-        let unknown_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let unknown_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let unknown_public_key_str = unknown_key.public_key().to_openssh().unwrap();
         let key_parts: Vec<&str> = unknown_public_key_str.split_whitespace().collect();
         let search_key = format!("{} {}", key_parts[0], key_parts[1]);

@@ -8,7 +8,8 @@ use ssh_ca_server::certificat_authority::{
 };
 use ssh_key::Algorithm;
 use ssh_key::private::PrivateKey;
-use ssh_key::rand_core::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use std::fs;
 use subtle::ConstantTimeEq;
 use tempfile::TempDir;
@@ -47,7 +48,7 @@ fuzz_target!(|data: &[u8]| {
     let temp_dir = TempDir::new().expect("Failed to create temporary directory");
     let base_path = temp_dir.path();
 
-    let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
     let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
     let ca_key_path = base_path.join("ca_key");
     fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -89,7 +90,7 @@ fuzz_target!(|data: &[u8]| {
                 .to_openssh()
                 .unwrap_or_else(|_| "invalid".to_string()),
             1 => {
-                let other_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+                let other_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
                 other_key.public_key().to_openssh().unwrap()
             }
             _ => "not-a-valid-ssh-key".to_string(),

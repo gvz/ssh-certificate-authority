@@ -279,8 +279,9 @@ impl Handler for ConnectionHandler {
     async fn auth_publickey(
         &mut self,
         user: &str,
-        public_key: &russh::keys::PublicKey,
+        verified: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        let public_key = verified.public_key;
         // Accept any host who's public key is in a host config
         // Russh verifies that the host is in possession of the private key
         info!("Public key authentication accepted for user/host: {}", user);

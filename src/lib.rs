@@ -8,7 +8,8 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use clap::Parser;
 use log::{error, info};
-use ssh_key::rand_core::{OsRng, RngCore};
+use rand::rand_core::{Rng, UnwrapErr};
+use rand::rngs::SysRng;
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -128,7 +129,7 @@ pub async fn run_server(args: CliArgs) {
                 },
                 None => {
                     let mut token_bytes = [0u8; 32];
-                    OsRng.fill_bytes(&mut token_bytes);
+                    UnwrapErr(SysRng).fill_bytes(&mut token_bytes);
                     BASE64.encode(token_bytes)
                 }
             };

@@ -7,7 +7,8 @@ use ssh_ca_server::certificat_authority::ca_server::CaServer;
 use ssh_ca_server::certificat_authority::config::Ca as CaConfig;
 use ssh_key::Algorithm;
 use ssh_key::private::PrivateKey;
-use ssh_key::rand_core::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use std::fs;
 use tempfile::TempDir;
 
@@ -16,7 +17,7 @@ fuzz_target!(|request: CaRequest| {
     let base_path = temp_dir.path();
 
     // Generate a CA key
-    let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
     let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
     let ca_key_path = base_path.join("ca_key");
     fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -67,7 +68,7 @@ fuzz_target!(|request: CaRequest| {
             }
             1 => {
                 // Different key — key mismatch error path
-                let other_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+                let other_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
                 other_key.public_key().to_openssh().unwrap()
             }
             _ => {

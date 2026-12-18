@@ -1,6 +1,7 @@
 use env_logger;
 use russh::client::{AuthResult, Config, Handler};
-use ssh_key::rand_core::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use ssh_key::{Algorithm, Certificate, private::PrivateKey};
 use std::env::{self};
 use std::fs::{self, File};
@@ -30,7 +31,7 @@ use common::{client_handler::ClientHandler, ssh_test_server};
 //    let ca_private_key_path = temp_dir.path().join("ca_key");
 //
 //    // Generate a dummy CA key
-//    let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+//    let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
 //    let mut ca_private_key_file = File::create_new(&ca_private_key_path).unwrap();
 //    ca_private_key_file
 //        .write_all(
@@ -47,7 +48,7 @@ use common::{client_handler::ClientHandler, ssh_test_server};
 //
 //    // Generate a dummy host key
 //    let host_key_path = host_keys_dir.join("ssh_host_rsa_key");
-//    let host_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+//    let host_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
 //    let mut host_private_key_file = File::create_new(host_key_path).unwrap();
 //    host_private_key_file
 //        .write_all(
@@ -58,7 +59,7 @@ use common::{client_handler::ClientHandler, ssh_test_server};
 //        )
 //        .unwrap();
 //
-//    let key_to_sign = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+//    let key_to_sign = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
 //    let key_to_sign_bytes = key_to_sign.to_bytes().unwrap();
 //
 //    let test_server_config = ssh_test_server::SshServerConfig {

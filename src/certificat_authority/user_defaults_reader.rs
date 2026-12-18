@@ -112,13 +112,14 @@ mod test {
     use super::*;
     use ssh_key::Algorithm;
     use ssh_key::private::PrivateKey;
-    use ssh_key::rand_core::OsRng;
+    use rand::rand_core::UnwrapErr;
+    use rand::rngs::SysRng;
     use std::io::Write;
     use tempfile::NamedTempFile;
 
     #[test]
     fn read_user_defaults_test() {
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let mut ca_key_file = NamedTempFile::new().unwrap();
         ca_key_file.write_all(ca_key_openssh.as_bytes()).unwrap();
@@ -143,7 +144,7 @@ mod test {
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -187,7 +188,7 @@ extensions = ["permit-pty"]
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -251,7 +252,7 @@ extensions = ["permit-pty"]
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -306,7 +307,7 @@ extensions = []
         let base_path = temp_dir.path();
 
         // Create CA key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         std::fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();

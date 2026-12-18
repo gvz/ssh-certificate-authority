@@ -1,7 +1,8 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use env_logger;
 use russh::client::{AuthResult, Config, Handler};
-use ssh_key::rand_core::{OsRng, RngCore};
+use rand::rand_core::{Rng, UnwrapErr};
+use rand::rngs::SysRng;
 use ssh_key::{Algorithm, Certificate, private::PrivateKey};
 use std::env;
 use std::fs::{self, File};
@@ -30,7 +31,7 @@ async fn test_user_key_signing() {
     let ca_private_key_path = temp_dir.path().join("ca_key");
 
     // Generate a dummy CA key
-    let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
     let mut ca_private_key_file = File::create_new(&ca_private_key_path).unwrap();
     ca_private_key_file
         .write_all(
@@ -57,7 +58,7 @@ async fn test_user_key_signing() {
         )
         .unwrap();
     // Generate a dummy host key
-    let mut user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+    let mut user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
     user_key.set_comment("integration_test_user@test.com");
 
     let user_public_key = user_key.public_key().to_openssh().unwrap();
@@ -167,7 +168,7 @@ async fn test_user_key_signing() {
 
     // Generate a shared IPC authentication token for the CA and SSH server.
     let mut token_bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut token_bytes);
+    UnwrapErr(SysRng).fill_bytes(&mut token_bytes);
     let auth_token = BASE64.encode(token_bytes);
 
     // Write the token to a file for the CA server to consume.

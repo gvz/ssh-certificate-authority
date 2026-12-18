@@ -204,7 +204,9 @@ impl CaServer {
 mod tests {
     use super::*;
     use crate::certificat_authority::config;
-    use ssh_key::{Algorithm, private::PrivateKey, rand_core::OsRng};
+    use rand::rand_core::UnwrapErr;
+    use rand::rngs::SysRng;
+    use ssh_key::{Algorithm, private::PrivateKey};
     use std::fs;
     use tempfile::TempDir;
 
@@ -214,7 +216,7 @@ mod tests {
         let base_path = temp_dir.path();
 
         // Create CA private key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca_key_openssh = ca_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
         let ca_key_path = base_path.join("ca_key");
         fs::write(&ca_key_path, ca_key_openssh.as_bytes()).unwrap();
@@ -261,7 +263,7 @@ extensions = ["permit-pty"]
     fn test_handle_request_sign_certificate() {
         let (server, _temp_dir) = create_test_ca_server();
 
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let user_public_key = user_key.public_key().clone();
 
         let request = CaRequest::SignCertificate {
@@ -289,7 +291,7 @@ extensions = ["permit-pty"]
     fn test_handle_request_check_public_key() {
         let (server, _temp_dir) = create_test_ca_server();
 
-        let test_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let test_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let test_public_key = test_key.public_key().clone();
 
         let request = CaRequest::CheckPublicKey {
@@ -313,7 +315,7 @@ extensions = ["permit-pty"]
         let (server, temp_dir) = create_test_ca_server();
 
         // Create a host config file
-        let host_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let host_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let host_public_key = host_key.public_key().clone();
         let host_public_key_str = host_public_key.to_openssh().unwrap();
 
@@ -356,7 +358,7 @@ extensions = []
         let (server, temp_dir) = create_test_ca_server();
 
         // Create a host config file with one key
-        let config_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let config_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let config_public_key_str = config_key.public_key().to_openssh().unwrap();
 
         let host_config = format!(
@@ -373,7 +375,7 @@ extensions = []
         fs::write(&config_file, host_config).unwrap();
 
         // Try to sign with a different key
-        let different_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let different_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let different_public_key = different_key.public_key().clone();
 
         let request = CaRequest::SignHostCertificate {
