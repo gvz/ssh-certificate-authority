@@ -20,7 +20,7 @@ serde_json = {version="1.0.140"}
 ssh-key = {version="0.6.7", features=["ed25519", "serde", "getrandom"]}
 thiserror = "2.0.12"
 tokio = {version="1.45.1",features=["full"]}
-toml = "0.8.23"
+toml = "1"
 humantime = "2.1.0"
 async-trait = "0.1.88"
 tempfile = "3.10.1"
