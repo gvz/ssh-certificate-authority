@@ -358,6 +358,40 @@ async fn password_user_cannot_request_host_certificate() {
     assert!(out.is_empty(), "password user must not get a host certificate, got {out:?}");
 }
 
+/// Sends `public_key` on a shell channel and returns all stdout data.
+async fn shell_send_and_collect(session: &Handle<AcceptAnyServerKey>, public_key: &str) -> Vec<u8> {
+    let mut channel = session.channel_open_session().await.unwrap();
+    channel.request_shell(true).await.unwrap();
+    let _ = channel.data(public_key.as_bytes()).await;
+    let mut out = Vec::new();
+    while let Ok(Some(msg)) = tokio::time::timeout(Duration::from_secs(10), channel.wait()).await {
+        match msg {
+            ChannelMsg::Data { data } => out.extend_from_slice(&data),
+            ChannelMsg::Eof | ChannelMsg::Close => break,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Positive control for `host_cannot_request_user_certificate`: the same
+/// shell path does issue user certificates to password users.
+#[cfg(feature = "test_auth")]
+#[tokio::test]
+async fn password_user_gets_user_certificate() {
+    let env = TestEnv::start(2248).await;
+    let mut session = env.connect().await;
+    let auth = session.authenticate_password("test", "test").await.unwrap();
+    assert_eq!(auth, AuthResult::Success);
+
+    let user_key = random_key();
+    let out = shell_send_and_collect(&session, &user_key.public_key().to_openssh().unwrap()).await;
+    let cert = Certificate::from_openssh(String::from_utf8(out).unwrap().trim())
+        .expect("password user must get a certificate");
+    assert_eq!(cert.cert_type(), CertType::User);
+    assert_eq!(cert.public_key(), user_key.public_key().key_data());
+}
+
 #[tokio::test]
 async fn host_cannot_request_user_certificate() {
     // A client that logged in with a host key must not get a user certificate
@@ -370,19 +404,7 @@ async fn host_cannot_request_user_certificate() {
     );
 
     let user_key = random_key();
-    let mut channel = session.channel_open_session().await.unwrap();
-    channel.request_shell(true).await.unwrap();
-    let _ = channel
-        .data(user_key.public_key().to_openssh().unwrap().as_bytes())
-        .await;
-    let mut out = Vec::new();
-    while let Ok(Some(msg)) = tokio::time::timeout(Duration::from_secs(10), channel.wait()).await {
-        match msg {
-            ChannelMsg::Data { data } => out.extend_from_slice(&data),
-            ChannelMsg::Eof | ChannelMsg::Close => break,
-            _ => {}
-        }
-    }
+    let out = shell_send_and_collect(&session, &user_key.public_key().to_openssh().unwrap()).await;
     assert!(
         out.is_empty(),
         "host must not get a user certificate, got {:?}",
