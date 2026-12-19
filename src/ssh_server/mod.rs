@@ -398,3 +398,75 @@ impl Drop for ConnectionHandler {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_exec_command, validate_username};
+
+    #[test]
+    fn username_accepts_allowed_characters() {
+        for user in ["alice", "a", "Bob_01", "first.last", "user@example.com", "a-b"] {
+            assert!(validate_username(user), "{user:?} must be accepted");
+        }
+    }
+
+    #[test]
+    fn username_length_limit_is_64() {
+        assert!(validate_username(&"a".repeat(64)));
+        assert!(!validate_username(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn username_rejects_empty() {
+        assert!(!validate_username(""));
+    }
+
+    #[test]
+    fn username_rejects_injection_characters() {
+        // Characters that could break TOML or template rendering of principals,
+        // or traverse paths.
+        for user in [
+            "a b", "a\"b", "a'b", "a{b", "a}b", "{{user}}", "a\nb", "a\0b", "a/b", "../x",
+            "a\\b", "a=b", "a[b]", "a#b", "a$b", "a;b",
+        ] {
+            assert!(!validate_username(user), "{user:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn username_rejects_non_ascii() {
+        // Non-ASCII letters, including look-alikes of ASCII ones.
+        for user in ["jürgen", "аlice", "ａlice"] {
+            assert!(!validate_username(user), "{user:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn exec_command_splits_name_and_args() {
+        let (name, args) = parse_exec_command(b"sign_host_key  host   key");
+        assert_eq!(name, "sign_host_key");
+        assert_eq!(args, ["host", "key"]);
+    }
+
+    #[test]
+    fn exec_command_without_args() {
+        let (name, args) = parse_exec_command(b"sign_host_key");
+        assert_eq!(name, "sign_host_key");
+        assert!(args.is_empty());
+    }
+
+    #[test]
+    fn exec_command_empty_or_whitespace() {
+        for input in [&b""[..], b"   ", b"\t\n"] {
+            let (name, args) = parse_exec_command(input);
+            assert_eq!(name, "");
+            assert!(args.is_empty());
+        }
+    }
+
+    #[test]
+    fn exec_command_invalid_utf8_does_not_match_known_command() {
+        let (name, _) = parse_exec_command(b"sign_host_key\xff");
+        assert_ne!(name, "sign_host_key");
+    }
+}

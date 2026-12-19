@@ -381,4 +381,84 @@ extensions = []
         let result = find_config_by_public_key(search_key, &ca_config);
         assert!(result.is_none(), "Should not match malformed key");
     }
+
+    /// A symlink inside the inventory that points to a host config outside it
+    /// must be skipped, even if that config holds the searched key.
+    #[test]
+    #[cfg(unix)]
+    fn test_find_config_by_public_key_skips_symlink_escape() {
+        use std::os::unix::fs::symlink;
+
+        let outside_dir = TempDir::new().unwrap();
+        let inventory_dir = TempDir::new().unwrap();
+
+        let test_key =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGPvWF5WtFPlxWSSr4xSg5sAR7Wdp5zZd7hqmZvC4Fkj";
+        let outside_file = outside_dir.path().join("evil.toml");
+        fs::write(
+            &outside_file,
+            format!(
+                r#"
+public_key = "{}"
+validity_in_days = 30
+hostnames = ["evil.example.com"]
+extensions = []
+"#,
+                test_key
+            ),
+        )
+        .unwrap();
+        symlink(&outside_file, inventory_dir.path().join("evil.toml")).unwrap();
+
+        let base_path = inventory_dir.path();
+        let ca_config = config::Ca {
+            user_list_file: base_path.join("user.toml"),
+            ca_key: base_path.join("ca_key"),
+            default_user_template: base_path.join("user_default.toml"),
+            host_inventory: base_path.to_path_buf(),
+        };
+
+        assert!(
+            find_config_by_public_key(test_key, &ca_config).is_none(),
+            "config reached through an escaping symlink must be ignored"
+        );
+    }
+
+    /// A dangling symlink in the inventory is skipped without failing the search.
+    #[test]
+    #[cfg(unix)]
+    fn test_find_config_by_public_key_skips_dangling_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let inventory_dir = TempDir::new().unwrap();
+        let base_path = inventory_dir.path();
+        symlink(base_path.join("missing.toml"), base_path.join("a_dangling.toml")).unwrap();
+
+        let test_key =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGPvWF5WtFPlxWSSr4xSg5sAR7Wdp5zZd7hqmZvC4Fkj";
+        fs::write(
+            base_path.join("testhost.toml"),
+            format!(
+                r#"
+public_key = "{}"
+validity_in_days = 30
+hostnames = ["testhost.example.com"]
+extensions = []
+"#,
+                test_key
+            ),
+        )
+        .unwrap();
+
+        let ca_config = config::Ca {
+            user_list_file: base_path.join("user.toml"),
+            ca_key: base_path.join("ca_key"),
+            default_user_template: base_path.join("user_default.toml"),
+            host_inventory: base_path.to_path_buf(),
+        };
+
+        let (hostname, _) = find_config_by_public_key(test_key, &ca_config)
+            .expect("valid config next to a dangling symlink must still be found");
+        assert_eq!(hostname, "testhost");
+    }
 }

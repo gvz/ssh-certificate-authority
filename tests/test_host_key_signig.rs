@@ -357,3 +357,35 @@ async fn password_user_cannot_request_host_certificate() {
     let out = exec_and_collect(&session, "sign_host_key").await;
     assert!(out.is_empty(), "password user must not get a host certificate, got {out:?}");
 }
+
+#[tokio::test]
+async fn host_cannot_request_user_certificate() {
+    // A client that logged in with a host key must not get a user certificate
+    // by sending a public key on a shell channel.
+    let env = TestEnv::start(2247).await;
+    let mut session = env.connect().await;
+    assert_eq!(
+        auth_with_key(&mut session, "testhost", &env.testhost_key).await,
+        AuthResult::Success
+    );
+
+    let user_key = random_key();
+    let mut channel = session.channel_open_session().await.unwrap();
+    channel.request_shell(true).await.unwrap();
+    let _ = channel
+        .data(user_key.public_key().to_openssh().unwrap().as_bytes())
+        .await;
+    let mut out = Vec::new();
+    while let Ok(Some(msg)) = tokio::time::timeout(Duration::from_secs(10), channel.wait()).await {
+        match msg {
+            ChannelMsg::Data { data } => out.extend_from_slice(&data),
+            ChannelMsg::Eof | ChannelMsg::Close => break,
+            _ => {}
+        }
+    }
+    assert!(
+        out.is_empty(),
+        "host must not get a user certificate, got {:?}",
+        String::from_utf8_lossy(&out)
+    );
+}

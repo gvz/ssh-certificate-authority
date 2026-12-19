@@ -47,3 +47,43 @@ pub fn pam_authenticate_user(user: &str, password: &str) -> Result<bool> {
     auth.authenticate()?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::pam_authenticate_user;
+    use crate::identiy_handlers::Error;
+
+    fn is_forbidden(result: anyhow::Result<bool>) -> bool {
+        matches!(
+            result.map_err(|e| e.downcast::<Error>()),
+            Err(Ok(Error::ForbiddenUser(_)))
+        )
+    }
+
+    /// Root is refused before PAM is called.
+    #[test]
+    fn root_is_forbidden() {
+        assert!(is_forbidden(pam_authenticate_user("root", "anything")));
+    }
+
+    /// Accounts with a UID below 1000 are refused before PAM is called.
+    /// Uses the first such account in /etc/passwd; skips if there is none.
+    #[test]
+    fn system_accounts_are_forbidden() {
+        let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+        let system_user = passwd.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            let name = fields.next()?;
+            let uid: u32 = fields.nth(1)?.parse().ok()?;
+            (uid > 0 && uid < 1000).then(|| name.to_string())
+        });
+        let Some(user) = system_user else {
+            eprintln!("no system account in /etc/passwd, skipping");
+            return;
+        };
+        assert!(
+            is_forbidden(pam_authenticate_user(&user, "anything")),
+            "{user} must be refused"
+        );
+    }
+}

@@ -393,4 +393,158 @@ extensions = []
             "Error should indicate wrong public key"
         );
     }
+
+    // ---- IPC transport tests: these drive `run` over a real Unix socket. ----
+
+    use crate::certificat_authority::AuthenticatedRequest;
+    use std::os::unix::fs::PermissionsExt as _;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    use tokio::net::UnixStream;
+
+    const TOKEN: &str = "test-token-12345";
+
+    /// Starts `run` in the background and waits for the socket to appear.
+    async fn start_server() -> (String, TempDir, tokio::task::JoinHandle<()>) {
+        let (mut server, temp_dir) = create_test_ca_server();
+        let socket = server.socket_path.clone();
+        let handle = tokio::spawn(async move {
+            let _ = server.run().await;
+        });
+        for _ in 0..100 {
+            if std::path::Path::new(&socket).exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        (socket, temp_dir, handle)
+    }
+
+    /// Sends one length-prefixed frame. Returns the decoded response,
+    /// or `None` if the server closed the connection without answering.
+    async fn send_frame(socket: &str, declared_len: u32, payload: &[u8]) -> Option<CaResponse> {
+        let mut stream = UnixStream::connect(socket).await.unwrap();
+        stream.write_all(&declared_len.to_be_bytes()).await.unwrap();
+        let _ = stream.write_all(payload).await;
+        let _ = stream.shutdown().await;
+        let mut len_buf = [0u8; 4];
+        if stream.read_exact(&mut len_buf).await.is_err() {
+            return None;
+        }
+        let mut buf = vec![0u8; u32::from_be_bytes(len_buf) as usize];
+        stream.read_exact(&mut buf).await.unwrap();
+        Some(serde_json::from_slice(&buf).unwrap())
+    }
+
+    async fn send_json(socket: &str, json: &str) -> Option<CaResponse> {
+        send_frame(socket, json.len() as u32, json.as_bytes()).await
+    }
+
+    async fn send_request(socket: &str, token: &str, counter: u64) -> Option<CaResponse> {
+        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let req = AuthenticatedRequest {
+            token: token.to_string(),
+            counter,
+            request: CaRequest::CheckPublicKey {
+                public_key: key.public_key().clone(),
+            },
+        };
+        send_json(socket, &serde_json::to_string(&req).unwrap()).await
+    }
+
+    fn is_accepted(resp: &Option<CaResponse>) -> bool {
+        matches!(resp, Some(CaResponse::KeyFound(None)))
+    }
+
+    fn is_auth_failure(resp: &Option<CaResponse>) -> bool {
+        matches!(resp, Some(CaResponse::Error(e)) if e == "authentication failed")
+    }
+
+    #[tokio::test]
+    async fn run_accepts_valid_token_and_counter() {
+        let (socket, _dir, server) = start_server().await;
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_restricts_socket_to_owner() {
+        let (socket, _dir, server) = start_server().await;
+        let mode = fs::metadata(&socket).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_rejects_wrong_token() {
+        let (socket, _dir, server) = start_server().await;
+        for token in ["test-token-12346", "", "test-token-1234", "test-token-123456"] {
+            assert!(
+                is_auth_failure(&send_request(&socket, token, 1).await),
+                "token {token:?} must be rejected"
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_rejects_replayed_and_old_counters() {
+        let (socket, _dir, server) = start_server().await;
+        assert!(is_accepted(&send_request(&socket, TOKEN, 5).await));
+        assert!(is_auth_failure(&send_request(&socket, TOKEN, 5).await), "replay");
+        assert!(is_auth_failure(&send_request(&socket, TOKEN, 4).await), "older counter");
+        assert!(is_auth_failure(&send_request(&socket, TOKEN, 0).await), "zero counter");
+        assert!(is_accepted(&send_request(&socket, TOKEN, 6).await), "next counter");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_rejected_token_does_not_advance_counter() {
+        // An attacker without the token must not be able to burn counter values.
+        let (socket, _dir, server) = start_server().await;
+        assert!(is_auth_failure(&send_request(&socket, "wrong", u64::MAX).await));
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_drops_oversized_message_and_keeps_serving() {
+        let (socket, _dir, server) = start_server().await;
+        let resp = send_frame(&socket, MAX_MESSAGE_SIZE + 1, b"{}").await;
+        assert!(resp.is_none(), "oversized frame must get no response");
+        let resp = send_frame(&socket, u32::MAX, b"").await;
+        assert!(resp.is_none(), "u32::MAX frame must get no response");
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_drops_truncated_payload_and_keeps_serving() {
+        let (socket, _dir, server) = start_server().await;
+        assert!(send_frame(&socket, 100, b"short").await.is_none());
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_drops_invalid_utf8_and_keeps_serving() {
+        let (socket, _dir, server) = start_server().await;
+        assert!(send_frame(&socket, 3, &[0xff, 0xfe, 0xfd]).await.is_none());
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn run_rejects_malformed_json_and_keeps_serving() {
+        let (socket, _dir, server) = start_server().await;
+        for json in ["not json", "{}", r#"{"token":"test-token-12345","counter":1}"#] {
+            let resp = send_json(&socket, json).await;
+            assert!(
+                matches!(&resp, Some(CaResponse::Error(e)) if e.starts_with("Invalid request format")),
+                "{json:?} must be rejected, got {resp:?}"
+            );
+        }
+        // Malformed requests must not advance the counter either.
+        assert!(is_accepted(&send_request(&socket, TOKEN, 1).await));
+        server.abort();
+    }
 }
