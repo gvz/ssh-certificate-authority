@@ -13,7 +13,7 @@ A user that is missing from `user.toml` still gets a certificate, made from
 Access is decided by two things only:
 
 1. PAM accepts the password on the CA machine.
-2. The username is not `root`.
+2. The username is not `root` or a system account (`uid < 1000`).
 
 To deny a person, remove their login on the CA machine, or block them in PAM.
 Editing `user.toml` only changes which template they get.
@@ -92,7 +92,8 @@ extensions       = []
 EOF
 ```
 
-The file name must match the name the host logs in with.
+The file name without `.toml` becomes the host name in logs and certificate
+key IDs.
 Tell the admin to continue with [Host Certificates](host-certificates.md).
 
 ### Remove a host
@@ -209,10 +210,10 @@ Useful lines:
 
 | Log line | Meaning |
 |---|---|
-| `signing <key> for <name>` | A certificate was issued. |
-| `user <name> is forbidden from logging in` | `root` tried. |
+| `signing key for user <name>` / `signing key for host <name>` | A certificate was issued. |
+| `user <name> is forbidden from logging in` | `root` or a system account (`uid < 1000`) tried. |
 | `Key Mismatch for host <name>` | Inventory key differs from the presented key. |
-| `failed to open user template` | A path in `user.toml` is wrong. |
+| `failed to read user template` | A path in `user.toml` is wrong or unreadable. |
 | `spawning CA` / `Starting CA server` | Normal startup. |
 
 Things worth an alert:

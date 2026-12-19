@@ -20,7 +20,8 @@ sudo passwd alice
 ls /etc/pam.d/login
 ```
 
-`root` is always rejected. Use a normal account.
+`root` and system accounts (`uid < 1000`) are always rejected.
+Use a normal account.
 
 A username with characters outside `a-z A-Z 0-9 . _ @ -` is rejected before
 PAM sees it.
@@ -36,23 +37,17 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 grep -r public_key /etc/ssh_ca_server/hosts/
 ```
 
-Check that the host name matches the file name:
-
-```bash
-hostname                                   # on the host
-ls /etc/ssh_ca_server/hosts/               # on the CA
-```
-
-`webserver` needs `webserver.toml`.
-Pass `--hostname` if the host name differs from the inventory file name.
+The server ignores the login username and matches by public key.
+Make sure the file ends in `.toml` and sits inside `host_inventory`.
+Use a valid `public_key` line in OpenSSH format.
 
 ### Key Mismatch for host
 
 The login worked, the signing did not.
-The key in `<hostname>.toml` is a different key from the one presented.
+The key in `<name>.toml` changed between login and signing, or a direct CA
+request used the wrong key.
 
-This happens when the host key was rotated and the inventory was not updated.
-Copy the current public key into the entry.
+Check the inventory entry and try again.
 
 ### Empty output, no certificate
 
@@ -60,7 +55,7 @@ The CA process failed. Look for these in the log:
 
 | Log line | Cause |
 |---|---|
-| `failed to open user template` | Wrong path in `user.toml`. |
+| `failed to read user template` | Wrong path in `user.toml`, or unreadable file. |
 | `user template ... exceeds maximum allowed size` | Template larger than 64 KiB. |
 | `Failed to read config file` | Bad TOML, or a missing file. |
 | `signing failed` | The CA key is unreadable or not a supported key type. |
@@ -70,12 +65,12 @@ The CA process failed. Look for these in the log:
 ### Config file not found
 
 ```text
-Config file /etc/ssh_ca/config.toml not found
+Config file /etc/ssh_ca/config.toml not readable
 ```
 
 The `-c` path is wrong, or the service user cannot read the file.
 
-### Panic: in CA mode the socket path is mandatory
+### Panic: in CA mode the socket path in mandatory
 
 You started with `--certificate-authority` and no `--socket-path`.
 CA mode also requires `--token-file`.
@@ -93,9 +88,10 @@ Do not use port 22 on a machine where `sshd` already runs.
 
 ### Paths in the config do not exist
 
-The server checks the paths on startup.
-Every path in `[ca]` must exist, and `private_key` in `[ssh]` must be
-readable.
+The server only checks that `ca_key` exists on startup.
+Missing or unreadable `user_list_file`, `default_user_template`, or
+`host_inventory` paths fail when a request uses them.
+`private_key` in `[ssh]` must be readable on startup.
 
 ## Login with the certificate fails
 

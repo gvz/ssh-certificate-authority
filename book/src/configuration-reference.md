@@ -139,11 +139,12 @@ extensions       = []
 
 Rules:
 
-- The file name without `.toml` must match the name the host authenticates as.
+- The server matches the host by public key and ignores the login username.
+  The file name without `.toml` is used as the host name in logs and key IDs.
 - The public key is matched at login and compared again at signing.
-- Host names with `/` or `..` are rejected.
-- Files outside the inventory directory are skipped, including through
-  symlinks.
+- Empty host names and names with `/`, `\`, `..`, or NUL bytes are rejected.
+- Files outside the inventory directory (including through symlinks) are
+  skipped during key lookup and rejected during signing.
 
 Host certificate templates are not rendered.
 Jinja2 syntax in an inventory file is not expanded.
@@ -156,8 +157,10 @@ These are compiled in and not configurable.
 |---|---|
 | Username characters | `a-z A-Z 0-9 . _ @ -` |
 | Username length | 1 to 64 |
-| Blocked username | `root` |
+| Blocked usernames | `root` and system accounts (`uid < 1000`) |
 | Template file size | 64 KiB |
+| IPC message size | 64 KiB |
+| Max auth attempts | 3 |
 | Connection inactivity timeout | 5 s |
 | Delay after failed authentication | 3 s |
 | Certificate start time | time of signing, no skew tolerance |

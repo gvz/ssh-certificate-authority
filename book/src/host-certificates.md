@@ -25,8 +25,8 @@ hostname
 Send both to the CA operator.
 They create `<hostname>.toml` in the inventory.
 
-The file name must match the name the host uses to log in.
-That is `$(hostname)` by default, or the value of `--hostname`.
+The file name becomes the host name in logs and certificate key IDs.
+The server matches hosts by public key and ignores the login username.
 
 ## Step 2: install the client script
 
@@ -101,8 +101,8 @@ ssh -i /etc/ssh/ssh_host_ed25519_key -p 2222 webserver@ca-server.example.com sig
     > /etc/ssh/ssh_host_ed25519_key-cert.pub
 ```
 
-The username in that command is the host name.
-The CA ignores it for authentication, but uses `sign_host_key` as the command.
+The server ignores the username and matches the host by public key.
+It checks `sign_host_key` as the command.
 
 ## Step 5: tell sshd to present the certificate
 
@@ -159,7 +159,8 @@ Type=oneshot
 ExecStart=/usr/sbin/ssh-ca-sign-host-key -s ca-server.example.com --reload --retry 3
 ```
 
-Adjust the path for a manual install: `/usr/local/bin/ssh-ca-sign-host-key`.
+Adjust the path for a manual install (`/usr/local/bin/ssh-ca-sign-host-key`) or
+a `cargo deb` install (`/usr/bin/ssh-ca-sign-host-key`).
 
 `/etc/systemd/system/ssh-host-cert-renew.timer`:
 

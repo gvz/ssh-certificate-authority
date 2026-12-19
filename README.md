@@ -18,7 +18,7 @@ nix develop --command mdbook serve book --open
 ## Features
 
 - **SSH Certificate Authority:** A built-in CA that signs SSH public keys into user or host certificates.
-- **Pluggable Authentication:** Supports different authentication methods for users requesting certificates (currently PAM). `root` is explicitly blocked.
+- **Pluggable Authentication:** Supports different authentication methods for users requesting certificates (currently PAM). `root` and system accounts (`uid < 1000`) are blocked.
 - **Host Certificate Signing:** Hosts authenticate with their public key (verified against a pre-registered inventory) and receive a signed host certificate.
 - **Unix Socket IPC:** The SSH server and CA server communicate over a Unix socket, authenticated with a shared token (see `--token-file`).
 - **Configurable:** Configured via TOML files for SSH server settings, CA settings, and per-user certificate templates.
@@ -30,30 +30,19 @@ nix develop --command mdbook serve book --open
 src/
 ├── main.rs                               # Entry point
 ├── lib.rs                                # CLI argument parsing and server orchestration
-├── config/
-│   └── mod.rs                            # Top-level config struct and file reader
+├── config.rs                             # Top-level config struct and file reader
 ├── certificat_authority/
-│   ├── mod.rs                            # CertificateAuthority struct; sign_certificate / sign_host_certificate
+│   ├── mod.rs                            # CertificateAuthority struct, CA config, IPC types and framing
 │   ├── ca_client.rs                      # Unix socket client — sends requests to the CA server
 │   ├── ca_server.rs                      # Unix socket server — receives and dispatches signing requests
-│   ├── config.rs                         # CA configuration struct
-│   ├── user_defaults_reader.rs           # Reads and renders per-user certificate templates
-│   ├── host_config_reader.rs             # Reads host inventory TOML files; matches keys to hosts
-│   └── certificat_template_reader.rs     # Low-level Jinja-templated TOML config reader
-├── ssh_server/
-│   ├── mod.rs                            # SSH server, connection handler, auth dispatch
-│   ├── config.rs                         # SSH server configuration struct
-│   ├── user_key_signer.rs                # Handles user certificate signing requests (password auth flow)
-│   ├── host_key_signer.rs                # Handles host certificate signing requests (public key auth flow)
-│   └── signing_common.rs                 # Shared signing helpers used by both signers
-└── identiy_handlers/
-    ├── mod.rs                            # UserAuthenticator trait and authenticator setup
-    └── pam_auth.rs                       # PAM-based authenticator
+│   └── readers.rs                        # Host inventory reader and Jinja-templated user config reader
+├── ssh_server.rs                         # SSH server, connection handler, auth dispatch, validation
+└── identiy_handlers.rs                   # PAM authenticator and authenticator setup
 
 book/                                     # User guide (mdBook)
 clients/                                  # Bash client scripts for certificate signing
 config/                                   # Example configuration files
-docker/                                   # Docker-based end-to-end test setup
+docker/                                   # Docker image and end-to-end test setup
 nix/                                      # Nix packages, checks, NixOS module, Debian packaging
 scripts/                                  # Helper scripts
 test_data/                                # Test keys and fixtures
@@ -89,14 +78,14 @@ Both scripts support `--help` for the full option list. See [User Certificates](
 | `--certificate-authority` | `-a`  | Run as a standalone CA server                                               |
 | `--socket-path <PATH>`    | `-s`  | Unix socket path for CA communication (auto-generated if omitted)           |
 | `--disable-ca`            |       | Start the SSH server without spawning a CA child process                    |
-| `--token-file <PATH>`     |       | File holding the IPC authentication token. In SSH server mode the token is generated and written here (auto-generated path if omitted). In CA mode the token is read and the file is deleted at once. |
+| `--token-file <PATH>`     |       | File holding the IPC authentication token. Required in CA mode, where it is read and deleted at once. In SSH server mode, the token is read from this file, or generated when omitted. |
 
 ## How It Works
 
 ### User Certificate Flow
 
 1. A user connects to the SSH Certificate Authority server with their **username and password**.
-2. The server authenticates the user against the configured identity handlers (e.g. PAM). `root` is always rejected.
+2. The server authenticates the user against the configured identity handlers (e.g. PAM). `root` and system accounts (`uid < 1000`) are always rejected.
 3. On success, the user sends their **SSH public key** as channel data (stdin).
 4. The SSH server forwards a `SignCertificate` request to the CA server over the Unix socket.
 5. The CA looks up the user's certificate template (falling back to the default template), renders it, and signs the public key.

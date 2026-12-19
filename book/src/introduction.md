@@ -21,7 +21,7 @@ They get back a short-lived SSH certificate.
 - Signs user public keys after a password login (PAM).
 - Signs host public keys after a public key login against an inventory.
 - Renders certificate parameters from per-user TOML templates.
-- Blocks `root` from getting a user certificate.
+- Blocks `root` and system accounts (`uid < 1000`) from getting a user certificate.
 
 ## What the service does not do
 

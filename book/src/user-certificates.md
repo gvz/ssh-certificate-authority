@@ -9,7 +9,8 @@ This chapter is for a person who wants a certificate for their own SSH key.
 - You have a key pair. Create one with `ssh-keygen -t ed25519` if needed.
 - `bash`, `ssh`, `ssh-keygen` and `getopt` are installed.
 
-`root` cannot get a user certificate. The CA rejects it.
+`root` and system accounts (`uid < 1000`) cannot get a user certificate.
+The CA rejects them.
 
 ## Step 1: trust the CA
 
@@ -74,7 +75,7 @@ The script signs `~/.ssh/id_ed25519.pub` and writes
 | `--port <PORT>` | `-p` | `2222` | CA server SSH port |
 | `--user <NAME>` | `-u` | `$USER` | Username for authentication |
 | `--key <PATH>` | `-k` | `~/.ssh/id_ed25519.pub` | Public key to sign |
-| `--output <PATH>` | `-o` | `<key>-cert.pub` | Output certificate path |
+| `--output <PATH>` | `-o` | `<key without .pub>-cert.pub` | Output certificate path |
 | `--known-hosts <PATH>` | | system default | Custom `known_hosts` for the CA |
 | `--no-host-check` | | off | Skip CA host key check |
 | `--retry <N>` | | `0` | Retry attempts |

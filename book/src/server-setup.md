@@ -41,16 +41,17 @@ Binary: `/usr/bin/ssh_ca_server`.
 > Binary `ssh-ca-server`, config directory `/etc/ssh-ca-server/`.
 > It ships `config.toml.example` and creates no keys.
 > Copy the example to `config.toml` and generate the keys yourself.
+> Update the paths inside `config.toml`, which default to `/etc/ssh_ca_server/`.
 
 Continue with [Configure users](#configure-users).
 
 ## NixOS module
 
-The flake exports `nixosModules.<system>`.
+The flake exports `nixosModules.<system>.default`.
 
 ```nix
 {
-  imports = [ inputs.ssh-ca-server.nixosModules.${system} ];
+  imports = [ inputs.ssh-ca-server.nixosModules.${system}.default ];
 
   services.ssh-ca-server = {
     enable = true;
@@ -75,7 +76,7 @@ See [Generate the keys](#generate-the-keys).
 Debian or Ubuntu:
 
 ```bash
-sudo apt install build-essential pkg-config libpam-dev libssl-dev
+sudo apt install build-essential pkg-config libpam-dev libclang-dev
 ```
 
 Fedora or RHEL:
@@ -160,7 +161,8 @@ The server uses the PAM service `login`.
 It works out of the box on most distributions.
 Check that `/etc/pam.d/login` exists.
 
-`root` is always rejected, whatever PAM says.
+`root` and system accounts (`uid < 1000`) are always rejected, whatever PAM
+says.
 
 ### Run in the foreground
 

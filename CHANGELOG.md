@@ -12,10 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI workflow that builds Debian packages for Debian 12/13 and Ubuntu 26.04
 
 ### Changed
-- Shared signing helpers extracted from the user and host key signers
+- Consolidated `config`, `ssh_server`, `identiy_handlers`, and CA reader modules into fewer files
 - Shared `read_toml_file` helper for all TOML reads
-- Pinned the `russh` dependency to an audited commit across all build paths
-- Adapted to the russh 0.63 channel-open handle API
+- Updated dependencies, including `russh` 0.66, `ssh-key` 0.7, `minijinja` 3, `toml` 1, `rand` 0.10, `base64` 0.23, `duration-str` 0.21, `nix` 0.32, and `ed25519-dalek` 3
+- Dropped unused `russh-keys` dependency
 
 ### Fixed
 - CA skips an unreadable host config instead of aborting the search
@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Usernames are validated against an allowlist to prevent TOML injection
 - Removed a timing oracle on the first authentication rejection
-- The `test_auth` feature now fails at compile time instead of panicking at runtime
+- The `test_auth` feature triggers a runtime panic in the main binary (`compile_error!` broke naersk's two-phase test build)
 
 ## [0.2.2] - 2026-03-04
 

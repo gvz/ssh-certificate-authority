@@ -41,7 +41,7 @@ See `--socket-path` and `--token-file` in the
 
 1. The user connects to the CA server with username and password.
 2. The SSH server checks the username against `[a-zA-Z0-9._@-]`, 1 to 64
-   characters. `root` is always rejected.
+   characters. `root` and system accounts (`uid < 1000`) are always rejected.
 3. PAM authenticates the password.
 4. The user sends the public key as channel data.
 5. The SSH server asks the CA to sign it.
@@ -57,8 +57,8 @@ See `--socket-path` and `--token-file` in the
    No match means no login.
 3. The host runs the command `sign_host_key`.
 4. The SSH server asks the CA to sign.
-5. The CA reads `<hostname>.toml` from the inventory and compares the public
-   key again.
+5. The CA reads the matched `<name>.toml` file from the inventory and compares
+   the public key again.
 6. The certificate comes back on the same channel.
 
 The public key is checked twice, once at login and once at signing.
