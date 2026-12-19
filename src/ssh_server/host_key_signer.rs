@@ -91,3 +91,46 @@ pub async fn handle_sign_host_key(
     send_cert_and_close(cert, channel, session);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::validate_hostname;
+
+    #[test]
+    fn accepts_plain_hostnames() {
+        for name in ["testhost", "test-host_01", "host.example.com", "a"] {
+            assert!(validate_hostname(name).is_ok(), "{name} must be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_empty_hostname() {
+        assert!(validate_hostname("").is_err());
+    }
+
+    #[test]
+    fn rejects_path_separators() {
+        for name in ["a/b", "/etc/passwd", "a\\b", "\\host"] {
+            assert!(validate_hostname(name).is_err(), "{name:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn rejects_parent_directory_references() {
+        for name in ["..", "..host", "host..", "a..b"] {
+            assert!(validate_hostname(name).is_err(), "{name:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn rejects_nul_bytes() {
+        assert!(validate_hostname("host\0.toml").is_err());
+        assert!(validate_hostname("\0").is_err());
+    }
+
+    #[test]
+    fn error_message_names_the_hostname() {
+        let err = validate_hostname("../x").unwrap_err();
+        assert!(err.contains("../x"), "unexpected message: {err}");
+    }
+}
