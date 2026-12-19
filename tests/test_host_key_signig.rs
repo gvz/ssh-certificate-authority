@@ -214,7 +214,10 @@ async fn auth_with_key(
     key: &PrivateKey,
 ) -> AuthResult {
     session
-        .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key.clone()), None))
+        .authenticate_publickey(
+            user,
+            PrivateKeyWithHashAlg::new(Arc::new(key.clone()), None),
+        )
         .await
         .unwrap()
 }
@@ -240,7 +243,10 @@ async fn exec_and_collect(session: &Handle<AcceptAnyServerKey>, command: &str) -
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
 }
 
 #[tokio::test]
@@ -266,7 +272,11 @@ async fn known_host_gets_signed_host_certificate() {
         cert.valid_principals(),
         ["testhost".to_string(), "testhost.example.com".to_string()]
     );
-    assert!(cert.key_id().starts_with("host-testhost-"), "key id: {}", cert.key_id());
+    assert!(
+        cert.key_id().starts_with("host-testhost-"),
+        "key id: {}",
+        cert.key_id()
+    );
     assert!(
         cert.extensions().contains_key("test-extension@example.com"),
         "extensions from the host config must be copied"
@@ -326,7 +336,10 @@ async fn unknown_command_returns_no_certificate() {
     );
 
     let out = exec_and_collect(&session, "sign_user_key").await;
-    assert!(out.is_empty(), "unknown command must not return data, got {out:?}");
+    assert!(
+        out.is_empty(),
+        "unknown command must not return data, got {out:?}"
+    );
 }
 
 #[tokio::test]
@@ -355,7 +368,10 @@ async fn password_user_cannot_request_host_certificate() {
     assert_eq!(auth, AuthResult::Success);
 
     let out = exec_and_collect(&session, "sign_host_key").await;
-    assert!(out.is_empty(), "password user must not get a host certificate, got {out:?}");
+    assert!(
+        out.is_empty(),
+        "password user must not get a host certificate, got {out:?}"
+    );
 }
 
 /// Sends `public_key` on a shell channel and returns all stdout data.
